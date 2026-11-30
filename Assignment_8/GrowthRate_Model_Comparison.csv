@@ -1,0 +1,5 @@
+Model,MSE
+Model 1: Simple Linear,9606.467217
+Model 2: Multiple Linear,9449.00641
+Model 3: Polynomial,10199.66158
+Model 4: Interaction,9492.917747
