@@ -1,0 +1,286 @@
+---
+title: "Exam 3 Report"
+author: "Sam Seamons"
+date: 12/1/2026
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    number-sections: true
+    code-fold: true
+    embed-resources: true
+editor: visual
+---
+
+# Introduction
+
+The code provided below I had cleaned up both data sets, made boxplots for the cleaned data, and analyzed them in different ways.
+
+```{r}
+
+# Loading in Libraries
+library(tidyverse)
+library(janitor)
+# Bringing in data sets
+Faculty_Salaries <- read.csv("FacultySalaries_1995.csv")
+Juniper <- read.csv("Juniper_Oils.csv")
+#Cleaning Juniper.csv
+Juniper <- clean_names(Juniper)
+Juniper_Clean <- Juniper[
+  Juniper$amplicon == "16S",
+]
+
+# Cleaning FacultySalaries_1995.csv
+Salary_clean <- Faculty_Salaries %>% 
+  select(Tier,AvgAssistProfSalary,AvgAssocProfSalary,AvgFullProfSalary) %>%
+  pivot_longer(
+    cols = starts_with("Avg"),
+    names_to = "Rank",
+    values_to = "Salary"
+  ) %>% mutate(
+    Rank = recode(
+      Rank,
+      "AvgAssistProfSalary" = "Assist",
+      "AvgAssocProfSalary" = "Assoc",
+      "AvgFullProfSalary" = "Full"
+    )
+  ) %>%  mutate(
+    Rank = factor(
+      Rank,
+      levels = c("Assist", "Assoc", "Full")
+    ),
+    
+    Tier = factor(
+      Tier,
+      levels = c("I", "IIA", "IIB")
+    )
+  ) %>%
+  filter(
+    !is.na(Salary),
+    Tier %in% c("I", "IIA", "IIB")
+  )
+Juniper_Clean$project <- as.factor(Juniper_Clean$project)
+Juniper_Clean$amplicon <- as.factor(Juniper_Clean$amplicon)
+Juniper_Clean$tree_species <- as.factor(Juniper_Clean$tree_species)
+Juniper_Clean$field_office <- as.factor(Juniper_Clean$field_office)
+Juniper_Clean$blm_fire_name <- as.factor(Juniper_Clean$blm_fire_name)
+
+# 5. Make sure numeric columns are numeric
+numeric_columns <- c(
+  "burn_year",
+  "latitude",
+  "longitude",
+  "yield_percent",
+  "bolt_surface_area_cm2",
+  "raw_exit_holes_per_cm2",
+  "raw_exit_holes",
+  "living_larvae",
+  "chem_total",
+  "chem_mean",
+  "years_since_burn"
+)
+
+Juniper_Clean[numeric_columns] <- lapply(
+  Juniper_Clean[numeric_columns],
+  as.numeric
+)
+colSums(is.na(Juniper_Clean))
+sum(duplicated(Juniper_Clean))
+str(Juniper_Clean)
+summary(Juniper_Clean)
+write.csv(
+  Juniper_Clean,
+  "Juniper_Oils_Cleaned.csv",
+  row.names = FALSE
+)
+
+```
+
+## Juniper plot
+
+![](images/clipboard-673089701.png)
+
+## Faculty Salary plot
+
+Run the following code to get the plot for the 1995 Faculty Salary
+
+```{r}
+Salary_clean <- Faculty_Salaries %>% 
+  select(Tier,AvgAssistProfSalary,AvgAssocProfSalary,AvgFullProfSalary) %>%
+  pivot_longer(
+    cols = starts_with("Avg"),
+    names_to = "Rank",
+    values_to = "Salary"
+  ) %>% mutate(
+    Rank = recode(
+      Rank,
+      "AvgAssistProfSalary" = "Assist",
+      "AvgAssocProfSalary" = "Assoc",
+      "AvgFullProfSalary" = "Full"
+    )
+  ) %>%  mutate(
+    Rank = factor(
+      Rank,
+      levels = c("Assist", "Assoc", "Full")
+    ),
+    
+    Tier = factor(
+      Tier,
+      levels = c("I", "IIA", "IIB")
+    )
+  ) %>%
+  filter(
+    !is.na(Salary),
+    Tier %in% c("I", "IIA", "IIB")
+  )
+
+Salary_Plot <- ggplot(
+  Salary_clean,
+  aes(x = Rank, y = Salary, fill = Rank)
+) +
+  geom_boxplot(
+    width = 0.6,
+    outlier.shape = 16,
+    outlier.size = 2
+  ) +
+  
+  facet_grid(. ~ Tier) +
+  scale_fill_manual(
+    values = c(
+      "Assist" = "#F8766D",
+      "Assoc" = "#00BA38",
+      "Full" = "#619CFF"
+    )
+  ) +
+  labs(
+    x = "Rank",
+    y = "Salary",
+    fill = "Rank"
+  ) +
+  theme_bw() +
+  
+  theme(
+    legend.position = "right",
+    
+    axis.text.x = element_text(
+      angle = 60,
+      hjust = 1
+    ),
+    
+    strip.background = element_blank(),
+    
+    strip.text = element_text(
+      size = 12,
+      color = "black"
+    ),
+    
+    panel.grid.major = element_line(
+      color = "grey85"
+    ),
+    
+    panel.grid.minor = element_line(
+      color = "grey90"
+    ),
+    
+    axis.title = element_text(size = 14),
+    axis.text = element_text(size = 11)
+  )
+print(Salary_Plot)
+```
+
+## Analysis of the Salary Data through ANOVA
+
+```{r}
+# Traditional two-way ANOVA
+Salary_ANOVA <- aov(
+  Salary ~ Tier * Rank,
+  data = Salary_clean
+)
+
+# Display ANOVA table
+summary(Salary_ANOVA)
+```
+
+## Analysis of Juniper Data through General Linear Modeling
+
+```{r}
+
+library(tidyverse)
+library(janitor)
+library(broom)
+
+# 1. Import cleaned dataset
+juniper <- read_csv("Juniper_Oils_Cleaned.csv") %>%
+  clean_names()
+
+# 2. Convert chemical data into long format
+juniper_long <- juniper %>%
+  pivot_longer(
+    cols = c(
+      alpha_pinene,
+      para_cymene,
+      alpha_terpineol,
+      cedr_9_ene,
+      alpha_cedrene,
+      beta_cedrene,
+      cis_thujopsene,
+      alpha_himachalene,
+      beta_chamigrene,
+      cuparene,
+      compound_1,
+      alpha_chamigrene,
+      widdrol,
+      cedrol,
+      beta_acorenol,
+      alpha_acorenol,
+      gamma_eudesmol,
+      beta_eudesmol,
+      alpha_eudesmol,
+      cedr_8_en_13_ol,
+      cedr_8_en_15_ol,
+      compound_2,
+      thujopsenal
+    ),
+    names_to = "ChemicalID",
+    values_to = "Concentration"
+  )
+
+# 3. Run a GLM for each chemical
+glm_results <- juniper_long %>%
+  group_by(ChemicalID) %>%
+  group_modify(~ {
+    
+    model <- glm(
+      Concentration ~ years_since_burn,
+      data = .x,
+      family = gaussian()
+    )
+    
+    tidy(model) %>%
+      filter(term == "years_since_burn") %>%
+      mutate(term = .y$ChemicalID)
+    
+  }) %>%
+  ungroup()
+
+# 4. Select only significant chemicals
+significant_chemicals <- glm_results %>%
+  filter(p.value < 0.05) %>%
+  select(
+    term,
+    estimate,
+    std.error,
+    statistic,
+    p.value
+  ) %>%
+  arrange(p.value)
+
+# 5. Display results
+print(significant_chemicals)
+
+# 6. Save results
+write_csv(
+  significant_chemicals,
+  "Significant_Chemicals_GLM.csv"
+)
+```
