@@ -1,1 +1,104 @@
+# Load libraries
+library(ggplot2)
+library(dplyr)
+library(tidyr)
+
+# Import CSV files
+pgh2 <- read.csv("13.Fig 4C_PGH2_Lung.csv")
+pge2 <- read.csv("14.Fig 4D_PGE2_Lung.csv")
+
+# Prepare PGH2 data
+pgh2_plot <- pgh2 %>%
+  transmute(
+    Treatment,
+    Value = `PGH2 (pg/10 mg tissue)`,
+    Marker = "PGH2"
+  )
+
+# Prepare PGE2 data
+pge2_plot <- pge2 %>%
+  transmute(
+    Treatment,
+    Value = `PGE2 (pg/10 mg tissue)`,
+    Marker = "PGE2"
+  )
+
+# Combine datasets
+combined_data <- bind_rows(pgh2_plot, pge2_plot)
+
+# Set treatment order
+combined_data$Treatment <- factor(
+  combined_data$Treatment,
+  levels = c("DM", "MWCNT")
+)
+
+# Create plot
+lung_plot <- ggplot(
+  combined_data,
+  aes(x = Treatment, y = Value)
+) +
+
+  # Individual measurements
+  geom_jitter(
+    width = 0.08,
+    size = 3,
+    alpha = 0.7
+  ) +
+
+  # Mean and standard deviation
+  stat_summary(
+    fun = mean,
+    geom = "point",
+    shape = 18,
+    size = 5,
+    color = "red"
+  ) +
+
+  stat_summary(
+    fun.data = mean_sdl,
+    fun.args = list(mult = 1),
+    geom = "errorbar",
+    width = 0.15,
+    color = "red",
+    linewidth = 0.8
+  ) +
+
+  # Separate PGH2 and PGE2 panels
+  facet_wrap(~Marker, ncol = 2) +
+
+  # Labels
+  labs(
+    title = "PGH2 and PGE2 Levels in Lung Tissue",
+    x = "Treatment",
+    y = "Concentration (pg/10 mg tissue)"
+  ) +
+
+  # Theme
+  theme_classic() +
+
+  theme(
+    plot.title = element_text(
+      size = 16,
+      face = "bold",
+      hjust = 0.5
+    ),
+    axis.title = element_text(size = 12),
+    axis.text = element_text(size = 11),
+    strip.text = element_text(
+      size = 13,
+      face = "bold"
+    )
+  )
+
+# Display plot
+print(lung_plot)
+
+# Save plot
+ggsave(
+  "Lung_PGH2_PGE2_Plot.png",
+  plot = lung_plot,
+  width = 10,
+  height = 5,
+  dpi = 300
+)
 
